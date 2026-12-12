@@ -1,0 +1,11 @@
+{
+  "name": "gider-takip",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Günlük Gider & Bütçe Takip Paneli (modüler MVP)",
+  "scripts": {
+    "dev": "npx serve .",
+    "test": "node --test tests/*.test.js"
+  }
+}

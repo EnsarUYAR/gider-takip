@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Günlük Gider & Bütçe Takip Paneli</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@0.577.0/dist/umd/lucide.min.js"></script>
+    <script src="assets/tailwind-config.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Bildirim (Toast) Alanı -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Ay Sonu Hayır Hatırlatıcı Pop-up / Üst Banner -->
+    <div id="charity-reminder-banner" class="hidden fixed inset-x-0 top-3 z-50 px-4 pointer-events-none">
+        <div class="max-w-xl mx-auto pointer-events-auto bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 text-white rounded-2xl shadow-2xl border border-emerald-400/40 p-4 sm:p-5 transition-all duration-300">
+            <div class="flex items-start gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0 mt-0.5 border border-white/20">
+                    <i data-lucide="heart-handshake" class="w-6 h-6 text-amber-300"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                            Ay Sonu Hatırlatması
+                        </span>
+                        <span id="charity-days-left-badge" class="text-xs text-emerald-100/90 font-medium"></span>
+                    </div>
+                    <h3 class="text-base sm:text-lg font-bold mt-1.5 text-white">Hayır yapmayı unutma!</h3>
+                    <p id="charity-reminder-desc" class="text-xs sm:text-sm text-emerald-50/90 mt-1 leading-relaxed">
+                        Bu ay henüz <strong>Hayır / Bağış</strong> kategorisinde bir gider kaydetmediniz. Ay bitmeden paylaşmayı ve bereketlendirmeyi unutmayın.
+                    </p>
+                    <div class="mt-4 flex flex-wrap items-center gap-2.5">
+                        <button type="button" data-action="charity-done" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>
+                            <span>Yaptım</span>
+                        </button>
+                        <button type="button" data-action="charity-not-yet" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900/60 hover:bg-emerald-900/90 text-white border border-white/25 text-xs sm:text-sm font-medium transition cursor-pointer">
+                            <i data-lucide="clock" class="w-4 h-4 text-amber-300"></i>
+                            <span>Henüz yapmadım</span>
+                        </button>
+                        <button type="button" data-action="charity-quick-fill" class="ml-auto text-xs text-amber-200 hover:text-white underline font-medium cursor-pointer">
+                            + Hemen Gider Olarak Ekle
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Düzenleme Modalı -->
+    <div id="edit-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 class="font-semibold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-4 h-4 text-indigo-600"></i>
+                    Gider Kaydını Düzenle
+                </h3>
+                <button type="button" data-action="close-edit-modal" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="edit-form" class="p-6 space-y-4">
+                <input type="hidden" id="edit-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Tarih</label>
+                        <input type="date" id="edit-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Tutar (₺)</label>
+                        <input type="number" id="edit-amount" step="0.01" min="0.01" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Kategori</label>
+                        <select id="edit-category" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="Market/Gıda">Market/Gıda</option>
+                            <option value="Ulaşım/Akaryakıt">Ulaşım/Akaryakıt</option>
+                            <option value="Fatura/Barınma">Fatura/Barınma</option>
+                            <option value="Yeme-İçme">Yeme-İçme</option>
+                            <option value="Sağlık">Sağlık</option>
+                            <option value="Giyim">Giyim</option>
+                            <option value="Hayır / Bağış">Hayır / Bağış</option>
+                            <option value="Diğer">Diğer</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Ödeme Yöntemi</label>
+                        <select id="edit-payment" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="Kredi Kartı">Kredi Kartı</option>
+                            <option value="Banka Kartı">Banka Kartı</option>
+                            <option value="Nakit">Nakit</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Açıklama</label>
+                    <input type="text" id="edit-desc" required placeholder="Harcama detayı..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <!-- O Aya Özel Gider Kutusu -->
+                <div class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-2.5">
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="edit-is-special" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-amber-300">
+                        <span class="text-sm font-medium text-amber-900">O Aya Özel (Tek Seferlik) Gider</span>
+                    </label>
+                    <div>
+                        <input type="text" id="edit-special-note" placeholder="Aya özel not (Örn: Yıllık kasko, diş tedavisi, düğün hediyesi)" class="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-action="close-edit-modal" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">İptal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition">Değişiklikleri Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Üst Başlık (Header) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <i data-lucide="wallet" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Günlük Gider Takip</h1>
+                    <p class="text-xs text-slate-500">Standart ve aya özel tek seferlik harcama kontrolü</p>
+                </div>
+            </div>
+
+            <!-- Ay Seçici ve CSV Dışa Aktarma -->
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                    <button type="button" id="prev-month-btn" title="Önceki Ay" class="p-2 rounded-lg text-slate-600 hover:bg-white hover:shadow-xs transition">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <div class="flex items-center gap-1.5 px-2">
+                        <i data-lucide="calendar" class="w-4 h-4 text-indigo-600"></i>
+                        <input type="month" id="month-selector" class="bg-transparent text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer">
+                    </div>
+                    <button type="button" id="next-month-btn" title="Sonraki Ay" class="p-2 rounded-lg text-slate-600 hover:bg-white hover:shadow-xs transition">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <button type="button" data-action="charity-test" title="Ay sonu hayır hatırlatıcısını önizle" class="flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-xl transition cursor-pointer">
+                    <i data-lucide="heart-handshake" class="w-4 h-4 text-teal-600"></i>
+                    <span class="hidden md:inline">Hatırlatıcıyı Test Et</span>
+                </button>
+
+                <button type="button" data-action="export-csv" class="flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 rounded-xl shadow-2xs transition">
+                    <i data-lucide="download" class="w-4 h-4 text-emerald-600"></i>
+                    <span>CSV İndir</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Ana İçerik -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 0. EN ÜST: Haftalık Gider Çizelgesi & Günlük Özet -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="calendar-days" class="w-4 h-4"></i>
+                        </span>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">Haftalık Gider Çizelgesi & Günlük Özet</h2>
+                    </div>
+                    <p id="weekly-range-label" class="text-xs text-slate-500 mt-1 sm:ml-10">Pazartesi - Pazar günlük harcama dağılımı</p>
+                </div>
+
+                <!-- Hafta Seçici Kontrolleri -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                        <button type="button" data-action="week-prev" class="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-white hover:shadow-2xs rounded-lg transition cursor-pointer">
+                            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                            <span>Önceki Hafta</span>
+                        </button>
+                        <button type="button" data-action="week-current" class="px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-white shadow-2xs rounded-lg mx-1 hover:bg-indigo-50 transition cursor-pointer">
+                            Bu Hafta
+                        </button>
+                        <button type="button" data-action="week-next" class="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-white hover:shadow-2xs rounded-lg transition cursor-pointer">
+                            <span>Sonraki Hafta</span>
+                            <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 7 Günlük Çizelge Kartları (Pazartesi -> Pazar) -->
+            <div id="weekly-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mt-5">
+                <!-- JS ile 7 gün doldurulacak -->
+            </div>
+
+            <!-- Alt Bilgi ve Aktif Gün Filtresi Uyarısı -->
+            <div class="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-indigo-500"></i>
+                    <span>Bir güne tıklayarak o günün harcamalarını filtreleyebilir ve forma tarihini aktarabilirsiniz.</span>
+                </div>
+                <div id="selected-day-banner" class="hidden items-center gap-2 bg-indigo-50 text-indigo-800 px-3 py-1 rounded-lg font-medium">
+                    <span id="selected-day-text"></span>
+                    <button type="button" data-action="clear-day-filter" class="text-indigo-600 hover:text-indigo-900 underline ml-1 cursor-pointer">Filtreyi Kaldır</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1. Özet Kartlar -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Haftalık Toplam Harcama -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Haftalık Toplam</span>
+                    <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="calendar-range" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="stat-weekly-total" class="text-2xl font-bold text-slate-900">₺0,00</div>
+                <p id="stat-weekly-count" class="text-xs text-slate-500 mt-1">Seçili haftada 0 işlem</p>
+            </div>
+
+            <!-- Günlük Ortalama Harcama -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Günlük Ortalama</span>
+                    <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <i data-lucide="trending-up" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="stat-daily-avg" class="text-2xl font-bold text-slate-900">₺0,00</div>
+                <p id="stat-daily-note" class="text-xs text-slate-500 mt-1">Haftalık gün ortalaması (7 gün)</p>
+            </div>
+
+            <!-- Aylık Standart Giderler -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Aylık Standart Gider</span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="repeat" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="stat-standard" class="text-2xl font-bold text-slate-900">₺0,00</div>
+                <p id="stat-standard-pct" class="text-xs text-emerald-600 font-medium mt-1">Aylık toplamın %0'ı</p>
+            </div>
+
+            <!-- Aylık O Aya Özel (Tek Seferlik) Giderler -->
+            <div class="bg-gradient-to-br from-amber-50 to-orange-50/40 rounded-2xl p-5 border border-amber-200/80 shadow-2xs">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-amber-800 uppercase tracking-wider">Aylık O Aya Özel</span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="stat-special" class="text-2xl font-bold text-amber-950">₺0,00</div>
+                <p id="stat-special-count" class="text-xs text-amber-700 font-medium mt-1">0 adet tek seferlik gider</p>
+            </div>
+        </section>
+
+        <!-- 2. Form ve Kategori Dağılımı Alanı -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Sol: Günlük Gider Ekleme Formu (7 kolon) -->
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-2xs p-6">
+                <div class="flex items-center justify-between mb-5">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i>
+                        Yeni Gider Ekle
+                    </h2>
+                    <span id="active-month-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700"></span>
+                </div>
+
+                <form id="expense-form" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="exp-date" class="block text-xs font-medium text-slate-600 mb-1.5">Tarih</label>
+                            <input type="date" id="exp-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="exp-category" class="block text-xs font-medium text-slate-600 mb-1.5">Kategori</label>
+                            <select id="exp-category" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                <option value="Market/Gıda">Market/Gıda</option>
+                                <option value="Ulaşım/Akaryakıt">Ulaşım/Akaryakıt</option>
+                                <option value="Fatura/Barınma">Fatura/Barınma</option>
+                                <option value="Yeme-İçme">Yeme-İçme</option>
+                                <option value="Sağlık">Sağlık</option>
+                                <option value="Giyim">Giyim</option>
+                                <option value="Hayır / Bağış">Hayır / Bağış</option>
+                                <option value="Diğer">Diğer</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="exp-amount" class="block text-xs font-medium text-slate-600 mb-1.5">Tutar (₺)</label>
+                            <input type="number" id="exp-amount" step="0.01" min="0.01" required placeholder="0,00" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="sm:col-span-2">
+                            <label for="exp-desc" class="block text-xs font-medium text-slate-600 mb-1.5">Harcama Açıklaması</label>
+                            <input type="text" id="exp-desc" required placeholder="Örn: Haftalık pazar alışverişi, Akbil dolumu..." class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="exp-payment" class="block text-xs font-medium text-slate-600 mb-1.5">Ödeme Yöntemi</label>
+                            <select id="exp-payment" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                <option value="Kredi Kartı">Kredi Kartı</option>
+                                <option value="Banka Kartı">Banka Kartı</option>
+                                <option value="Nakit">Nakit</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- O Aya Özel Gider ve Not Satırı -->
+                    <div class="rounded-xl bg-amber-50/70 border border-amber-200/80 p-4 transition-all">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                                <input type="checkbox" id="exp-is-special" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-amber-300">
+                                <span class="text-sm font-semibold text-amber-900 flex items-center gap-1.5">
+                                    <i data-lucide="star" class="w-4 h-4 text-amber-500 fill-amber-500"></i>
+                                    O Aya Özel Gider Olarak İşaretle
+                                </span>
+                            </label>
+                            <span class="text-[11px] text-amber-700">Tek seferlik / rutin dışı giderler için</span>
+                        </div>
+                        
+                        <div class="mt-3">
+                            <label for="exp-special-note" class="block text-xs font-medium text-amber-900/80 mb-1">O Aya Özel Not (İsteğe Bağlı veya Özel Gider Açıklaması)</label>
+                            <input type="text" id="exp-special-note" placeholder="Örn: Sadece bu aya özel araç muayenesi, yıllık sigorta, ekstra hediye..." class="w-full rounded-xl border border-amber-200 bg-white px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Gideri Kaydet
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Sağ: Kategori Bazlı Dağılım (5 kolon) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-2xs p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-5 h-5 text-indigo-600"></i>
+                            Kategori Dağılımı
+                        </h2>
+                        <span class="text-xs text-slate-400">Seçili Ay</span>
+                    </div>
+                    <div id="category-bars" class="space-y-3.5">
+                        <!-- JS ile doldurulacak -->
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>Veriler tarayıcı hafızasında güvenle saklanır.</span>
+                    <button type="button" data-action="load-samples" class="text-indigo-600 hover:underline font-medium">Örnek Veri Ekle</button>
+                </div>
+            </section>
+        </div>
+
+        <!-- 3. Gider Listesi Tablosu -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            <!-- Tablo Üst Barı ve Filtreler -->
+            <div class="p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/50">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Harcama Kayıtları</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">O aya özel giderler tabloda özel sütunu ve sarı rozet ile vurgulanır.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <!-- Arama -->
+                    <div class="relative flex-1 sm:flex-initial">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" placeholder="Açıklama veya özel not ara..." class="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <!-- Kategori Filtresi -->
+                    <select id="filter-category" class="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="ALL">Tüm Kategoriler</option>
+                        <option value="Market/Gıda">Market/Gıda</option>
+                        <option value="Ulaşım/Akaryakıt">Ulaşım/Akaryakıt</option>
+                        <option value="Fatura/Barınma">Fatura/Barınma</option>
+                        <option value="Yeme-İçme">Yeme-İçme</option>
+                        <option value="Sağlık">Sağlık</option>
+                        <option value="Giyim">Giyim</option>
+                        <option value="Hayır / Bağış">Hayır / Bağış</option>
+                        <option value="Diğer">Diğer</option>
+                    </select>
+
+                    <!-- Sadece O Aya Özel Filtresi -->
+                    <button type="button" id="filter-special-btn" data-action="toggle-special" class="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 transition cursor-pointer">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>Sadece O Aya Özel</span>
+                    </button>
+
+                    <!-- Seçili Gün Filtresi Rozeti (Aktifse görünür) -->
+                    <button type="button" id="filter-day-chip" data-action="clear-day-filter" class="hidden items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer">
+                        <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                        <span id="filter-day-chip-label">Seçili Gün</span>
+                        <i data-lucide="x" class="w-3.5 h-3.5 ml-0.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tablo Kapsayıcı -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            <th class="py-3.5 px-4">Tarih</th>
+                            <th class="py-3.5 px-4">Kategori</th>
+                            <th class="py-3.5 px-4">Açıklama & Ödeme</th>
+                            <th class="py-3.5 px-4 bg-amber-50/60 text-amber-900">O Aya Özel Not / Durum</th>
+                            <th class="py-3.5 px-4 text-right">Tutar</th>
+                            <th class="py-3.5 px-4 text-center">İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expense-table-body" class="divide-y divide-slate-100 text-sm">
+                        <!-- JS ile satırlar eklenecek -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Boş Durum Mesajı -->
+            <div id="empty-state" class="hidden py-12 px-4 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="receipt" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-sm font-semibold text-slate-800">Bu kriterlere uygun gider kaydı bulunamadı</h3>
+                <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Yukarıdaki formu kullanarak yeni bir günlük gider ekleyebilir veya farklı bir ay/filtre seçebilirsiniz.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Alt Bilgi -->
+    <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
+        Günlük Gider & Aya Özel Harcama Takip Sistemi • Tüm veriler cihazınızda yerel olarak saklanır.
+    </footer>
+
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>
