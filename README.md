@@ -36,3 +36,9 @@ tests/                     node:test ile birim testleri
 
 ## Yayınlama (Vercel)
 Framework Preset: **Other**, build komutu boş, çıktı dizini `.`
+
+# Bu kuralın devreye gireceği an, uygulamayı canlı (bulut) Supabase projesine bağlayacağımız adım. O zaman şunlar geçerli olacak:
+- Koda sadece Project URL ve publishable (anon) key girer. İkisi de herkese açık olabilir, veriyi RLS politikaları korur.
+- Secret / service_role anahtarı hiçbir dosyaya yazılmaz. Sunucu tarafında gerekirse Vercel'in Environment Variables bölümüne konur.
+- Terminal çıktısı yapıştırırken, canlı projeye ait bir Secret satırı varsa o satırı sil.
+- Yanlışlıkla bir yere sızdırırsan Supabase panelinde Project Settings → API bölümünden anahtarı yenile. 
